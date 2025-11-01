@@ -1,14 +1,18 @@
 const express = require('express')
 const cors = require('cors')
+require('dotenv').config()
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const app = express()
 const port = process.env.PORT || 8000
-
+// console.log(process.env)
 // middleware
 app.use(cors());
 app.use(express.json())
 
-const uri = "mongodb+srv://smartdbuser:OijPtjy7IsHFEOnQ@mongodb.0ps5adl.mongodb.net/?appName=MongoDB";
+// const uri = "mongodb+srv://smartdbuser:OijPtjy7IsHFEOnQ@mongodb.0ps5adl.mongodb.net/?appName=MongoDB";
+
+const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@mongodb.0ps5adl.mongodb.net/?appName=MongoDB`;
+
 // OijPtjy7IsHFEOnQ
 
 const client = new MongoClient(uri, {
@@ -29,10 +33,41 @@ async function run () {
 
     const db = client.db('smart_db')
     const productsCollection = db.collection('products')
+    const bidsCollection = db.collection('Bids')
+    const usersCollection = db.collection('users')
+
+    app.post('/users', async (req, res) => {
+      const newUser = req.body;
+      const email = req.body.email;
+      const query = {email :email}
+      const existingUser = await usersCollection.insertOne(query)
+      if(existingUser){
+        res.send({message : 'user already exist. do not need to isert again'})
+      } else{
+        const result = await usersCollection.insertOne(newUser)
+      res.send(result)
+      }
+      
+    })
 
     app.get('/products', async(req, res) => {
-      const curson = productsCollection.find()
+      // const projectFiles = { title : 1}
+      // const curson = productsCollection.find().sort({price_min : 1}).limit(2).skip(2).project(projectFiles)
+
+      console.log(req.query)
+      const email = req.query.email;
+      const query = {}
+      if(email){
+        query.email = email
+      }
+  const curson = productsCollection.find(query)
       const result = await curson.toArray()
+      res.send(result)
+    })
+
+    app.get('/latest-products', async (req, res) => {
+      const cursor = productsCollection.find().sort({created_at: -1}).limit(6)
+      const result = await cursor.toArray()
       res.send(result)
     })
 
@@ -42,6 +77,8 @@ async function run () {
       const result = await productsCollection.findOne(query)
       res.send(result)
     })
+
+
     app.post('/products', async (req, res) => {
       const newProduct = req.body;
       const result = await productsCollection.insertOne(newProduct)
@@ -67,10 +104,54 @@ async function run () {
       const id = req.params.id;
       const query = { _id: new ObjectId(id)}
       const result = await productsCollection.deleteOne(query)
-      req.send(result)
+      res.send(result)
     })
 
+// bids related apis
+  app.get('/bids', async (req, res) => {
+    const email = req.query.email;
+    const query = {}
+    if(email){
+      query.buyer_email = email
+    }
+    const cursor = bidsCollection.find(query);
+    const result = await cursor.toArray();
+    res.send(result);
+});
 
+    app.get('/products/bids/:productId', async(req, res) => {
+      
+      const productId = req.params.productId;
+      const query ={product :productId}
+      const cursor = bidsCollection.find(query).sort({bid_price : -1})
+      const result = await cursor.toArray()
+      res.send(result)
+    } )
+
+    app.get('/bids', async (req,res) => {
+
+      const query ={}
+      if(query.email){
+        query.buyer_email = email
+      }
+      const curson = bidsCollection.find(query);
+      const result = await curson.toArray()
+      res.send(result)
+    })
+
+app.post('/bids', async(req, res) => {
+  const newBid = req.body;
+  const result = await bidsCollection.insertOne(newBid)
+  res.send(result)
+})
+
+
+ app.delete('/bids/:id', async(req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id)}
+      const result = await bidsCollection.deleteOne(query)
+      res.send(result)
+    })
 
     await client.db("admin").command({ ping: 1 });
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
